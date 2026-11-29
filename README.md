@@ -6,7 +6,7 @@ KV helpers power JSON API endpoints.
 
 ## How it's built
 
-- **zfb 7** (`@takazudo/zfb`, `@takazudo/zfb-runtime` and
+- **zfb 8** (`@takazudo/zfb`, `@takazudo/zfb-runtime` and
   `@takazudo/zfb-adapter-cloudflare`, pinned to the same exact version). Pages
   are TSX compiled against zfb's owned JSX runtime,
   `jsxImportSource: "@takazudo/zfb/zudo-react"`. There is no Preact or React
@@ -23,7 +23,9 @@ KV helpers power JSON API endpoints.
   `<style rawHtml={CRITICAL_CSS} />`. zudo-react requires `rawHtml` for
   `<style>` content; it is emitted verbatim, which is only safe because the
   CSS is a trusted module constant. The Worker-SSR home page links no
-  stylesheet.
+  stylesheet. zfb 8 would insert the 404 page's built stylesheet into any
+  JSX HTML result, so `pages/index.tsx` returns the rendered string instead
+  of the vnode. A string result is left as-is.
 - **zudo-wind reset.** `wind: { spec: 1, reset: "owned-v1" }` in
   `zfb.config.ts` provides the base reset for the prerendered `404.html`. That
   page is the only one linking `styles/global.css`. No utility classes are
