@@ -23,9 +23,10 @@ KV helpers power JSON API endpoints.
   `<style rawHtml={CRITICAL_CSS} />`. zudo-react requires `rawHtml` for
   `<style>` content; it is emitted verbatim, which is only safe because the
   CSS is a trusted module constant. The Worker-SSR home page links no
-  stylesheet. zfb 8 would insert the 404 page's built stylesheet into any
-  JSX HTML result, so `pages/index.tsx` returns the rendered string instead
-  of the vnode. A string result is left as-is.
+  stylesheet. zfb 8 inserts every built stylesheet into managed SSR HTML, so
+  `pages/index.tsx` exports `injectHeadAssets = false` and the production
+  router leaves that head alone. The stable-to-final asset URL rewrite still
+  applies; this page authors no asset URL.
 - **zudo-wind reset.** `wind: { spec: 1, reset: "owned-v1" }` in
   `zfb.config.ts` provides the base reset for the prerendered `404.html`. That
   page is the only one linking `styles/global.css`. No utility classes are

@@ -99,6 +99,7 @@ Flag anything that touches a surface this example uses:
 | Dynamic route contract (`[key]` param) | `pages/api/entries/[key].tsx` |
 | Layouts | `layouts/default.tsx` |
 | zudo-wind reset + CSS entry pipeline (owned-v1; parity rules for the 2.x preflight, zudo-front-builder#3382) | `styles/global.css` — linked only by the prerendered `404.html`; the SSR home links no stylesheet |
+| `injectHeadAssets = false` (production SSR head-asset opt-out, zudo-front-builder#4914) | `pages/index.tsx` — keeps the inline critical CSS head and skips the 404 stylesheet link |
 | CLI (`zfb dev/build/preview/check`) | `package.json` scripts, `wrangler.toml` |
 
 Rule: adapt only if this project actually uses the changed feature. Internal zfb
