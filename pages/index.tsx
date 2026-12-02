@@ -1,5 +1,3 @@
-import { renderToString } from "@takazudo/zfb/zudo-react/server";
-
 import DefaultLayout from "../layouts/default";
 import {
   MESSAGE_MAX_LENGTH,
@@ -15,6 +13,11 @@ import {
 } from "../lib/kv";
 
 export const prerender = false;
+
+// The built stylesheet belongs to the prerendered 404. This page's styles are
+// the inline critical CSS, so the production router must not add that link.
+// https://github.com/Takazudo/zudo-front-builder/issues/4914
+export const injectHeadAssets = false;
 
 export default async function HomePage() {
   const cf = getGuestbookContext();
@@ -87,11 +90,7 @@ export default async function HomePage() {
         : null;
   const error = url.searchParams.get("error");
 
-  // zfb 8 adds every built stylesheet to JSX HTML. This page's styles are the
-  // inline critical CSS; the linked sheet belongs to the prerendered 404.
-  // A string result is not rewritten.
-  // workaround for https://github.com/Takazudo/zudo-front-builder/issues/4914
-  return renderToString(
+  return (
     <DefaultLayout>
       <div class="stack">
         <section>
@@ -175,7 +174,7 @@ export default async function HomePage() {
           </div>
         </section>
       </div>
-    </DefaultLayout>,
+    </DefaultLayout>
   );
 }
 
