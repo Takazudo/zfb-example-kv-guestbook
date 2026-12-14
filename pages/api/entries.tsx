@@ -16,7 +16,7 @@ export default async function EntriesApi() {
   const cf = getGuestbookContext();
   if (!cf) {
     return serviceUnavailable(
-      "Cloudflare request context is unavailable. Run through wrangler dev or deploy the Cloudflare adapter.",
+      "Cloudflare request context is unavailable. Run through pnpm preview or deploy the Cloudflare adapter.",
     );
   }
 

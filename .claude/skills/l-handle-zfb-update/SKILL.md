@@ -100,7 +100,7 @@ Flag anything that touches a surface this example uses:
 | Layouts | `layouts/default.tsx` |
 | zudo-wind reset + CSS entry pipeline (owned-v1; parity rules for the 2.x preflight, zudo-front-builder#3382) | `styles/global.css` — linked only by the prerendered `404.html`; the SSR home links no stylesheet |
 | `injectHeadAssets = false` (production SSR head-asset opt-out, zudo-front-builder#4914) | `pages/index.tsx` — keeps the inline critical CSS head and skips the 404 stylesheet link |
-| CLI (`zfb dev/build/preview/check`) | `package.json` scripts, `wrangler.toml` |
+| CLI (`zfb dev/build/preview/check`) | `package.json` scripts, `cloudflare.config.ts` |
 
 Rule: adapt only if this project actually uses the changed feature. Internal zfb
 changes (Rust internals, docs, other frameworks) need no action — note and move on.
@@ -134,8 +134,7 @@ pnpm build       # pages build cleanly, adapter writes dist/_worker.js + dist/.a
 
 Cloudflare bindings are unavailable under `zfb build` / `zfb dev`; binding-backed
 routes return a controlled `503`, which is expected. Exercise real KV with
-`pnpm build` then `pnpm exec wrangler dev` (local KV state lives under
-`.wrangler/`), per the README.
+`pnpm build && pnpm test:local` (disposable, loopback-only Worker and KV), per the README.
 
 Always pass an explicit free port, and give smoke the explicit local URL; the
 default smoke target is the live domain.
@@ -144,11 +143,10 @@ default smoke target is the live domain.
 P=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 pnpm preview --port $P --host 127.0.0.1 &
 pnpm smoke http://127.0.0.1:$P
-pkill -f -- "--port $P"   # zfb preview spawns `wrangler dev` children; killing only the zfb pid leaves them running
+pkill -f -- "--port $P"   # terminate only the owned preview process
 ```
 
-Two `wrangler dev` instances started at the same moment can race for the same
-workerd inspector port (`Address already in use … :9235`). Start them one at a
+Run isolated previews under separate worktrees with their own free ports.
 time.
 
 ### Major-version bumps: prove parity, not just a green build
@@ -162,16 +160,15 @@ major bump, also run the following.
   git worktree add <scratch>/old <base-sha> --detach
   ```
 
-  Serve both on free ports. Seed identical local KV fixtures into each with
-  `wrangler kv key put --local --binding GUESTBOOK`; that keeps timestamps and
-  entries identical. Never use `--remote`, and never delete `.wrangler/`.
+  Serve both on free ports and exercise the same payloads with `pnpm test:local`.
+  Canned entry messages are deterministic; opaque IDs and timestamps need not match. Never target a remote namespace.
 - **HTTP contract matrix, local only.** Cover:
   - `GET` / `HEAD` `/`, plain and with `sec-fetch-mode: navigate`;
   - the styled 404;
   - form `POST` → 303 (`queued`, `error`, `deleted`) with `cache-control: no-store`;
   - JSON 202/400, 405 with `allow`;
   - `DELETE /api/entries/<key>`: 503 with no `ADMIN_TOKEN`, 401 with a wrong or missing bearer, 200/400 with a local `.dev.vars` token;
-  - the missing-binding 503 (a wrangler config copy without `[[kv_namespaces]]`);
+  - the missing-binding 503 (an isolated test config without `GUESTBOOK`);
   - escaping of `<`, `&` and `"` in entry text and in `aria-label`.
 
   Compare the results field by field against the old version.

@@ -47,57 +47,15 @@ available there. Binding-backed routes return a controlled `503` instead of
 crashing. Use `pnpm build` followed by `pnpm preview` for the local Worker and
 KV simulation.
 
-Wrangler stores local KV state under `.wrangler/`. Delete that directory when
-you want a fresh local namespace.
+Local preview uses Workerd and packages assets separately from Worker code.
+To run the isolated write/delete regression suite, build and run
+`pnpm test:local`. Tests use disposable namespaces and never contact production.
 
-## Provision Cloudflare resources
+## Cloudflare resources
 
-For the ordered, from-zero walkthrough — token, GitHub secrets, KV namespace,
-Worker secret, first deploy — see [docs/cloudflare-setup.md](docs/cloudflare-setup.md).
-The sections below stay as per-topic reference.
-
-The KV namespace is already provisioned and its id committed, so this is
-reference only — re-run it if the namespace is ever recreated. The
-`KV bootstrap (one-time)` workflow does it in CI, where the `CLOUDFLARE_*`
-secrets live:
-
-```bash
-gh workflow run kv-bootstrap.yml --ref main
-gh run download <run-id> -n kv-id
-```
-
-Locally (needs your own Cloudflare credentials):
-
-```bash
-pnpm exec wrangler kv namespace create zfb-example-kv-guestbook
-```
-
-Either way, paste the id into `wrangler.toml`:
-
-```toml
-[[kv_namespaces]]
-binding = "GUESTBOOK"
-id = "<the provisioned namespace id>"
-```
-
-Set the admin delete token as a secret:
-
-```bash
-pnpm exec wrangler secret put ADMIN_TOKEN
-```
-
-For local `pnpm preview`, put a local token in `.dev.vars`:
-
-```dotenv
-ADMIN_TOKEN=local-dev-token
-```
-
-Deploy after building:
-
-```bash
-pnpm build
-pnpm exec wrangler deploy
-```
+The existing `GUESTBOOK` KV namespace and optional `ADMIN_TOKEN` Worker
+secret are retained. See [Cloudflare setup](docs/cloudflare-setup.md) for
+namespace setup, deploy verification and rollbacks.
 
 ## Endpoints
 
@@ -152,43 +110,14 @@ response. If `ADMIN_TOKEN` is missing, the delete endpoint returns a clear
 
 ## Continuous deployment (GitHub Actions)
 
-Setting this up for the first time? Follow
-[docs/cloudflare-setup.md](docs/cloudflare-setup.md) in order instead of
-assembling the steps from this section.
+PRs typecheck, build, dry-run the exact production package without credentials
+and run local Worker/KV tests. Merges to main upload the prebuilt result through
+`cf deploy --prebuilt --mode production`; deployment is skipped on forks
+without the existing Cloudflare Actions secrets.
 
-This repo ships `.github/workflows/deploy.yml`:
-
-- **build** runs on every push and PR — `pnpm install`, `pnpm typecheck`,
-  `pnpm build`. It needs no Cloudflare credentials, so CI is green immediately.
-- **deploy** runs on push to `main` and calls `wrangler deploy`, then smoke-tests
-  the live site. It self-skips until the secrets below are set, so a fresh repo
-  never shows a red deploy.
-
-Add these under **Settings → Secrets and variables → Actions**:
-
-| Secret | Value |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | API token with Account · Workers Scripts: Edit, Workers KV Storage: Edit, and Zone · Workers Routes: Edit |
-| `CLOUDFLARE_ACCOUNT_ID` | target Cloudflare account id |
-
-### Custom domain
-
-Production is served at
-<https://zfb-example-kv-guestbook.takazudomodular.com>, attached by the
-`[[routes]]` block in `wrangler.toml`:
-
-```toml
-[[routes]]
-pattern = "zfb-example-kv-guestbook.takazudomodular.com"
-custom_domain = true
-```
-
-`custom_domain = true` has Cloudflare create and manage the DNS record and TLS
-certificate for that hostname. The Worker stays reachable on its
-`*.workers.dev` subdomain too, because `wrangler.toml` sets `workers_dev = true`
-(and `preview_urls = true` alongside it — `preview_urls` defaults to *match*
-`workers_dev`, so leaving it out would silently tie per-deploy preview URLs to
-the production subdomain setting).
+Production is served at <https://zfb-example-kv-guestbook.zudolab.dev/>.
+The custom domain is attached to the existing Worker in the dashboard. The
+same Worker name, `workers.dev` URL and preview settings are preserved.
 
 ### Post-deploy smoke test
 
@@ -220,26 +149,3 @@ rather than failing while the domain is not reachable yet — applies only to a
 local run, or a fork whose Cloudflare resources are not provisioned, where
 `SMOKE_REQUIRE_LIVE` is unset. A domain that *does* respond but returns the
 wrong status or content fails the job loudly either way.
-
-The KV namespace is provisioned and its id committed, so the deploy job runs and the site is live. `ADMIN_TOKEN` is a Worker secret set with `wrangler secret put`, not a GitHub secret; without it the admin delete route stays closed while the rest of the guestbook works.
-
-### Cloudflare API token permissions
-
-The `CLOUDFLARE_API_TOKEN` repo secret is an **Account**-scoped custom token
-(Cloudflare dashboard → My Profile → API Tokens → Create Custom Token) with
-these permissions:
-
-- **Workers Scripts** — Edit
-- **Workers KV Storage** — Edit
-- **Account Settings** — Read
-
-Set **Account Resources → Include → (your account)**.
-
-This repo also serves a custom domain, which needs one **Zone**-scoped
-permission on top of the account ones:
-
-- **Workers Routes** — Edit, on the `takazudomodular.com` zone
-
-Without it `wrangler deploy` uploads the Worker and then fails on the route
-step, so the custom domain never attaches. A single token can be shared across
-all `zfb-example-*` repos if it carries the union of every repo's permissions.
