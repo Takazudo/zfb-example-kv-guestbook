@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, cp, rm, symlink } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -26,33 +26,26 @@ async function freePort() {
 
 export async function startWorker(root, { binding = true, admin = true } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "guestbook-local-"));
-  // Keep production routes, IDs and secrets out of this disposable local fixture.
-  let config = (await readFile(join(root, "wrangler.toml"), "utf8"))
-    .split("[[routes]]")[0]
-    .replace('main = "./dist/_worker.js"', `main = ${JSON.stringify(join(root, "dist/_worker.js"))}`)
-    .replace('directory = "./dist"', `directory = ${JSON.stringify(join(root, "dist"))}`)
-    .replace(/^id = ".*"$/m, 'id = "00000000000000000000000000000000"');
-  if (!binding) config = config.split("[[kv_namespaces]]")[0];
-  await writeFile(join(dir, "wrangler.toml"), config);
-  await writeFile(join(dir, ".dev.vars"), admin ? `ADMIN_TOKEN=${token}\n` : "");
-  const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(dir, "wrangler.log") };
+  // The disposable Worker gets no production binding ID, account or credentials.
+  const physical = await import("node:fs/promises").then(({ realpath }) => realpath(dir));
+  await cp(join(root, "dist"), join(physical, "dist"), { recursive: true });
+  await symlink(join(root, "node_modules"), join(physical, "node_modules"), "junction");
+  const source = await readFile(join(root, "cloudflare.config.ts"), "utf8");
+  const fixtureBindings = [
+    binding && 'GUESTBOOK: bindings.kv({ id: "00000000000000000000000000000000" })',
+    admin && `ADMIN_TOKEN: bindings.text(${JSON.stringify(token)})`,
+  ].filter(Boolean);
+  await writeFile(join(physical, "cloudflare.config.ts"), source.replace(/, GUESTBOOK: bindings\.kv\(.*?\)/, fixtureBindings.length ? `, ${fixtureBindings.join(", ")}` : ""));
+  const env = { ...process.env };
   for (const key of Object.keys(env)) {
     if (/^(CLOUDFLARE_|CF_|WRANGLER_API_)/.test(key)) delete env[key];
   }
-  const cli = join(root, "node_modules/wrangler/bin/wrangler.js");
-  async function command(args) {
-    const child = spawn(process.execPath, [cli, ...args], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
-    let log = "";
-    child.stdout.on("data", (data) => (log += data));
-    child.stderr.on("data", (data) => (log += data));
-    const [code] = await once(child, "exit");
-    assert.equal(code, 0, log);
-  }
-  if (binding) {
-    await command(["kv", "key", "put", fixture.key, JSON.stringify(fixture), "--binding", "GUESTBOOK", "--local", "--config", join(dir, "wrangler.toml"), "--persist-to", join(dir, "state")]);
-  }
+  const cli = join(root, "node_modules/@takazudo/zfb-adapter-cloudflare/bin/cli.mjs");
+  const packageChild = spawn(process.execPath, [cli, "package", "--mode", "preview"], { cwd: physical, env, stdio: "inherit" });
+  const [packageCode] = await once(packageChild, "exit");
+  assert.equal(packageCode, 0, "Local fixture packaging failed");
   const port = await freePort();
-  const child = spawn(process.execPath, [cli, "dev", "--local", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(await freePort()), "--config", join(dir, "wrangler.toml"), "--persist-to", join(dir, "state")], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+  const child = spawn(process.execPath, [cli, "preview", "--host", "127.0.0.1", "--port", String(port)], { cwd: physical, env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
   let log = "";
   child.stdout.on("data", (data) => (log += data));
   child.stderr.on("data", (data) => (log += data));
@@ -64,12 +57,23 @@ export async function startWorker(root, { binding = true, admin = true } = {}) {
       else process.kill(-child.pid, "SIGTERM");
       await closed;
     }
-    await writeFile(join(dir, "server.log"), log);
+    await rm(physical, { recursive: true, force: true });
   };
   try {
     for (let i = 0; i < 150; i++) {
       assert.equal(child.exitCode, null, log);
-      try { await http(base, "/"); return { base, dir, stop }; } catch { await delay(200); }
+      try { await http(base, "/"); } catch { await delay(200); continue; }
+      let seeded;
+      if (binding && admin) {
+        const response = await http(base, "/api/entries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: fixture.message }) });
+        assert.equal(response.status, 202, response.text);
+        seeded = JSON.parse(response.text).entry;
+        for (let attempt = 0; attempt < 50; attempt++) {
+          if (JSON.parse((await http(base, "/api/entries")).text).entries.some(({ key }) => key === seeded.key)) break;
+          await delay(100);
+        }
+      }
+      return { base, stop, seeded };
     }
     throw new Error(`Local Worker did not start: ${log}`);
   } catch (error) { await stop(); throw error; }
@@ -90,7 +94,7 @@ export function http(base, path, { method = "GET", headers = {}, body } = {}) {
   });
 }
 
-export async function contracts(base) {
+export async function contracts(base, seeded) {
   const results = [];
   async function check(label, path, options, status, expected = {}) {
     const response = await http(base, path, options);
@@ -113,11 +117,13 @@ export async function contracts(base) {
   }
   const missing = await check("styled 404", "/missing", { headers: { "sec-fetch-mode": "navigate" } }, 404);
   assert.match(missing.text, /stylesheet/);
+  await check("private wrapper is not an asset", "/_worker.js", {}, 404);
+  await check("private SSR module is not an asset", "/_zfb_inner.mjs", {}, 404);
   const list = await check("JSON list", "/api/entries", {}, 200, { "cache-control": "no-store" });
-  assert.deepEqual(JSON.parse(list.text).entries, [fixture]);
+  assert.deepEqual(JSON.parse(list.text).entries, [seeded]);
   await check("home method", "/", { method: "PUT" }, 405, { allow: "GET, HEAD, POST" });
   await check("API method", "/api/entries", { method: "PUT" }, 405, { allow: "GET, POST", "cache-control": "no-store" });
-  const keyPath = `/api/entries/${encodeURIComponent(fixture.key)}`;
+  const keyPath = `/api/entries/${encodeURIComponent(seeded.key)}`;
   await check("delete method", keyPath, {}, 405, { allow: "DELETE", "cache-control": "no-store" });
   for (const authorization of ["", "Bearer wrong"]) await check(`unauthorized ${authorization}`, keyPath, { method: "DELETE", headers: { authorization } }, 401, { "cache-control": "no-store" });
   await check("invalid key", "/api/entries/invalid", { method: "DELETE", headers: { authorization: `Bearer ${token}` } }, 400, { "cache-control": "no-store" });
@@ -139,9 +145,9 @@ export async function contracts(base) {
   assert(entries.some((item) => item.message === "form entry"), "waitUntil form write persisted");
   const deleted = await check("admin delete", `/api/entries/${encodeURIComponent(entry.key)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }, 200, { "cache-control": "no-store" });
   assert.deepEqual(JSON.parse(deleted.text), { ok: true, deleted: entry.key });
-  await check("form delete", "/", form({ delete: fixture.key }), 303, { location: "/?deleted=1", "cache-control": "no-store" });
+  await check("form delete", "/", form({ delete: seeded.key }), 303, { location: "/?deleted=1", "cache-control": "no-store" });
   entries = JSON.parse((await http(base, "/api/entries")).text).entries;
-  assert(!entries.some((item) => [entry.key, fixture.key].includes(item.key)), "deletions persisted");
+  assert(!entries.some((item) => [entry.key, seeded.key].includes(item.key)), "deletions persisted");
   return results;
 }
 
@@ -162,7 +168,7 @@ export async function run(root) {
           assert.match(response.text, /GUESTBOOK KV binding is not configured/);
           results.push({ label: `missing binding ${path}`, status: 503 });
         }
-      } else results.push(...await contracts(worker.base));
+      } else results.push(...await contracts(worker.base, worker.seeded));
     } finally { await worker.stop(); }
   }
   console.log(JSON.stringify(results, null, 2));

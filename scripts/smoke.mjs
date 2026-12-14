@@ -21,7 +21,7 @@
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 
-const DEFAULT_BASE_URL = "https://zfb-example-kv-guestbook.takazudomodular.com";
+const DEFAULT_BASE_URL = "https://zfb-example-kv-guestbook.zudolab.dev";
 
 /**
  * Network failures that mean "Cloudflare is not wired up yet" rather than
@@ -71,7 +71,7 @@ const REQUIRE_LIVE = /^(1|true)$/i.test(process.env.SMOKE_REQUIRE_LIVE ?? "");
 
 const REQUEST_TIMEOUT_MS = 15_000;
 /** A freshly deployed Worker can 5xx briefly while it propagates to every PoP. */
-// This runs seconds after `wrangler deploy` returns, but that call completes when
+// This runs seconds after `cf deploy` returns, but that call completes when
 // the upload finishes, not when the new version is serving everywhere. A ~10s
 // budget was too short: the first post-fix deploy went red against a Worker that
 // was correct and live moments later. Wide enough to ride out version rollout,

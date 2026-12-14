@@ -13,3 +13,5 @@ zfb-tailwind-entry-*.css
 
 # git worktrees created by /x-wt-teams — local only, never committed
 worktrees/
+
+.cloudflare/

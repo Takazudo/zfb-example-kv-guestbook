@@ -6,21 +6,22 @@
     "predev": "rm -rf build dist .zfb output worker",
     "dev": "zfb dev",
     "build": "zfb build",
-    "preview": "zfb preview",
+    "preview": "pnpm package:cloudflare --mode preview && zfb preview",
     "typecheck": "zfb check",
     "smoke": "node scripts/smoke.mjs",
-    "test:local": "node scripts/test-local.mjs"
+    "test:local": "node scripts/test-local.mjs",
+    "package:cloudflare": "zfb-adapter-cloudflare package"
   },
   "dependencies": {
-    "@takazudo/zfb": "8.1.4",
-    "@takazudo/zfb-adapter-cloudflare": "8.1.4",
-    "@takazudo/zfb-runtime": "8.1.4"
+    "@takazudo/zfb": "9.0.3",
+    "@takazudo/zfb-adapter-cloudflare": "9.0.3",
+    "@takazudo/zfb-runtime": "9.0.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260828.1",
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0",
-    "wrangler": "4.127.0"
+    "cf": "1.1.0"
   },
   "packageManager": "pnpm@10.34.1",
   "engines": {

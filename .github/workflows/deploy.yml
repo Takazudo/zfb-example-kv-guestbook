@@ -1,22 +1,4 @@
-# Cloudflare Workers (static assets) deploy for this zfb example.
-#
-#   build  — always runs (push + PR): install, typecheck (`zfb check`), build
-#            (`zfb build`). This is the L3 build-output gate; it needs no
-#            Cloudflare credentials, so a fresh clone/fork is green immediately.
-#   deploy — push to `main` only: runs `wrangler deploy`, then smoke-tests the
-#            live custom domain. Both steps SELF-SKIP when
-#              * secrets.CLOUDFLARE_API_TOKEN is unset, or
-#              * wrangler.toml still holds a REPLACE_WITH_* placeholder id.
-#            So the repo never shows a red deploy before Cloudflare is wired up.
-#
-# Enable deploys by adding, in repo Settings -> Secrets and variables -> Actions:
-#   CLOUDFLARE_API_TOKEN   token with Account · Workers Scripts: Edit
-#                          (+ Workers KV Storage: Edit for the `GUESTBOOK`
-#                          namespace, and Account Settings: Read), plus
-#                          Zone · Workers Routes: Edit for the custom domain
-#                          in wrangler.toml. No AI or D1.
-#   CLOUDFLARE_ACCOUNT_ID  target Cloudflare account id
-name: Deploy
+name: Verify and deploy
 
 on:
   push:
@@ -30,7 +12,7 @@ on:
 # takes the whole run (including the job) down with it, and job-level
 # `cancel-in-progress: false` is already the default anyway. This block scopes
 # the whole RUN, not a single job. On `push` it evaluates to false, so a run
-# already executing `wrangler deploy` is left alone and a second push to main
+# already executing `cf deploy` is left alone and a second push to main
 # queues behind it instead of cancelling it mid-flight. On `pull_request` it
 # stays true, so superseded PR builds are still cancelled as before (only
 # `build` runs there — `deploy` is gated on `github.event_name == 'push'`).
@@ -75,11 +57,24 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm typecheck
-      - name: Build
-        run: pnpm build
+      - name: Build and verify production package without credentials
+        run: |
+          pnpm build
+          pnpm package:cloudflare --mode production
+          pnpm exec cf deploy --prebuilt --mode production --dry-run
 
       - name: Test local Worker and KV contracts
         run: pnpm test:local
+
+      - name: Archive validated production package
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-production-package
+          path: .cloudflare/output/v1/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
     name: Deploy to Cloudflare Workers
@@ -99,18 +94,19 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build
-        run: pnpm build
+      - name: Restore validated production package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cloudflare-production-package
+          path: .cloudflare/output/v1/
       - name: Preflight — is Cloudflare configured?
         id: preflight
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN is not set — skipping deploy. Add it and CLOUDFLARE_ACCOUNT_ID in repo Settings to enable deploys."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif grep -q "REPLACE_WITH" wrangler.toml; then
-            echo "::notice::wrangler.toml still has a REPLACE_WITH_* placeholder — provision the resource, commit the real id, then deploy will run."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Cloudflare deployment credentials are not configured — skipping deploy. Add it and CLOUDFLARE_ACCOUNT_ID in repo Settings to enable deploys."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -120,8 +116,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler deploy
-      # A green `wrangler deploy` only proves the Worker uploaded. Whether the
+        run: pnpm exec cf deploy --prebuilt --mode production
+      # A green `cf deploy` only proves the Worker uploaded. Whether the
       # custom domain resolves to it, serves valid TLS, and reaches the KV
       # binding is observable only against the deployed origin. Gated on the same
       # preflight as the deploy, so a skipped deploy skips the smoke test too;
