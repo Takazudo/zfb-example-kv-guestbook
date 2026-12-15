@@ -10,8 +10,7 @@ KV helpers power JSON API endpoints.
   `@takazudo/zfb-adapter-cloudflare`, pinned to the same exact version). Pages
   are TSX compiled against zfb's owned JSX runtime,
   `jsxImportSource: "@takazudo/zfb/zudo-react"`. There is no Preact or React
-  dependency. Install and build on Node.js 24 or newer; that is the engine
-  zfb 5+ declares.
+  dependency. This example pins Node.js 26.15.0 and pnpm 12.29.0.
 - **HTML spellings in JSX.** zudo-react uses the HTML attribute names:
   `class`, `for`, `charset`, `datetime`, `maxlength`. The React-style
   `className` / `charSet` / `dateTime` are rejected at render time.
@@ -35,7 +34,7 @@ KV helpers power JSON API endpoints.
 ## Local run
 
 ```bash
-# Node.js 24 or newer (zfb engines). pnpm 10, as in packageManager.
+# Node.js 26.15.0 and pnpm 12.29.0, as in engines and packageManager.
 pnpm install
 pnpm dev
 pnpm build

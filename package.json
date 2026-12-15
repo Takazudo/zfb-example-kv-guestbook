@@ -23,8 +23,8 @@
     "typescript": "^5.9.0",
     "cf": "1.1.0"
   },
-  "packageManager": "pnpm@10.34.1",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.15.0"
   }
 }
