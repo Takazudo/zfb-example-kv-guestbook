@@ -13,18 +13,18 @@
     "package:cloudflare": "zfb-adapter-cloudflare package"
   },
   "dependencies": {
-    "@takazudo/zfb": "9.0.3",
-    "@takazudo/zfb-adapter-cloudflare": "9.0.3",
-    "@takazudo/zfb-runtime": "9.0.3"
+    "@takazudo/zfb": "10.0.1",
+    "@takazudo/zfb-adapter-cloudflare": "10.0.1",
+    "@takazudo/zfb-runtime": "10.0.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260828.1",
-    "@types/node": "^22.0.0",
-    "typescript": "^5.9.0",
-    "cf": "1.1.0"
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "cf": "1.2.0",
+    "typescript": "^7.1.2"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
-    "node": ">=26.15.0"
+    "node": ">=26.13.1"
   }
 }

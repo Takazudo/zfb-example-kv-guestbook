@@ -6,11 +6,12 @@ KV helpers power JSON API endpoints.
 
 ## How it's built
 
-- **zfb 8** (`@takazudo/zfb`, `@takazudo/zfb-runtime` and
+- **zfb 10** (`@takazudo/zfb`, `@takazudo/zfb-runtime` and
   `@takazudo/zfb-adapter-cloudflare`, pinned to the same exact version). Pages
   are TSX compiled against zfb's owned JSX runtime,
   `jsxImportSource: "@takazudo/zfb/zudo-react"`. There is no Preact or React
-  dependency. This example pins Node.js 26.15.0 and pnpm 12.29.0.
+  dependency. This example pins Node.js 26.13.1 and pnpm 12.26.0 via
+  `mise.toml`, matching `zudo-front-builder`.
 - **HTML spellings in JSX.** zudo-react uses the HTML attribute names:
   `class`, `for`, `charset`, `datetime`, `maxlength`. The React-style
   `className` / `charSet` / `dateTime` are rejected at render time.
@@ -22,10 +23,12 @@ KV helpers power JSON API endpoints.
   `<style rawHtml={CRITICAL_CSS} />`. zudo-react requires `rawHtml` for
   `<style>` content; it is emitted verbatim, which is only safe because the
   CSS is a trusted module constant. The Worker-SSR home page links no
-  stylesheet. zfb 8 inserts every built stylesheet into managed SSR HTML, so
+  stylesheet. zfb inserts every built stylesheet into managed SSR HTML, so
   `pages/index.tsx` exports `injectHeadAssets = false` and the production
   router leaves that head alone. The stable-to-final asset URL rewrite still
-  applies; this page authors no asset URL.
+  applies; this page authors no asset URL. zfb 10 writes static output under
+  decoded UTF-8 paths; this demo's routes are ASCII, so the on-disk names stay
+  the same.
 - **zudo-wind reset.** `wind: { spec: 1, reset: "owned-v1" }` in
   `zfb.config.ts` provides the base reset for the prerendered `404.html`. That
   page is the only one linking `styles/global.css`. No utility classes are
@@ -34,7 +37,8 @@ KV helpers power JSON API endpoints.
 ## Local run
 
 ```bash
-# Node.js 26.15.0 and pnpm 12.29.0, as in engines and packageManager.
+# Node.js 26.13.1 and pnpm 12.26.0, as in mise.toml, engines and packageManager.
+mise install
 pnpm install
 pnpm dev
 pnpm build
