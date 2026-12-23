@@ -13,9 +13,9 @@
     "package:cloudflare": "zfb-adapter-cloudflare package"
   },
   "dependencies": {
-    "@takazudo/zfb": "10.0.1",
-    "@takazudo/zfb-adapter-cloudflare": "10.0.1",
-    "@takazudo/zfb-runtime": "10.0.1"
+    "@takazudo/zfb": "10.1.0",
+    "@takazudo/zfb-adapter-cloudflare": "10.1.0",
+    "@takazudo/zfb-runtime": "10.1.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
